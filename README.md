@@ -30,7 +30,12 @@ with step-by-step cooking, a kitchen timer, favorites and nutrition facts.
 - **Drinks and beverages** (89): smoothies and shakes, teas, coffee and cocoa,
   lemonades and juices, punches and mocktails, mixed drinks with alcohol (clearly
   marked for adults 21 and over), and infused waters and spritzers, plus the
-  drinks from the old, classic and new recipes.
+  drinks from the old, classic and new recipes. Mixed drinks are also sorted
+  by liquor, so you can find what to make with the bottle you have: Jack
+  Daniel's and other Tennessee whiskey, Evan Williams and other bourbon,
+  Bacardi and other rum, vodka, gin, tequila, Scotch, Irish whiskey, brandy,
+  wine, beer, and liqueurs. A drink with more than one liquor, like a Long
+  Island Iced Tea, is in each of their lists, and every recipe is the same.
 - **Lighter recipes for weight loss** (313): recipes with no more than 350
   calories and 15 grams of fat per serving, chosen from published nutrition facts.
 - **Diabetes-friendly recipes** (241): recipes with no more than 30 grams of

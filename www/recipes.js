@@ -3,7 +3,7 @@
 // words the app speaks. Shared by the Linux, phone, Windows and web app.
 // Copyright (C) 2026 Carol and Josh (jhdrummer3).
 "use strict";
-var VERSION = "1.3.0";
+var VERSION = "1.4.0";
 
 var CATS = {
   old: { name: "Old recipes", key: "1", about: "Recipes from 1824, as Mary Randolph wrote them in The Virginia Housewife. They use old words and measures." },
@@ -34,6 +34,8 @@ function drinkKind(r) {
   if (r.kind && CAT_KINDS.drinks[r.kind]) return r.kind;
   const t = r.title.toLowerCase(), all = t + " " + r.ingredients.join(" ").toLowerCase();
   if (/\b(rum|vodka|gin|tequila|whiskey|whisky|bourbon|brandy|wine|beer|liqueur|sherry|claret|champagne)\b/.test(all)) return "mixed";
+  // Brand names, as people often write them in their own recipes.
+  if (/jack daniel|evan williams|bacardi|captain morgan|smirnoff|tito'?s vodka|tanqueray|cuervo|patr[oó]n tequila|johnnie walker|dewar'?s|jameson|hennessy|\b(scotch|cognac|lager|prosecco|schnapps)\b/.test(all.replace(/’/g, "'"))) return "mixed";
   if (/smoothie|shake|lassi|frapp/.test(t)) return "smoothies";
   if (/\btea\b|chai/.test(t)) return "teas";
   if (/coffee|cocoa|chocolate|mocha|latte/.test(t)) return "coffee";
@@ -41,6 +43,45 @@ function drinkKind(r) {
   if (/punch|cooler|mocktail|shrub|fizz/.test(t)) return "mocktails";
   if (/water|spritzer|infused/.test(t)) return "waters";
   return "other";
+}
+// Mixed drinks by liquor. Each list is named for a brand people know, and shows every
+// mixed drink that can be made with that kind of liquor. A drink with several liquors,
+// like a Long Island Iced Tea, is in each of their lists. The recipes are not changed.
+var SPIRITS = {
+  jack: { name: "Jack Daniel's and other Tennessee whiskey", about: "Drinks made with whiskey or bourbon. Jack Daniel's, a Tennessee whiskey, works in all of them." },
+  evan: { name: "Evan Williams and other bourbon", about: "Drinks made with bourbon or whiskey. Evan Williams, a Kentucky bourbon, works in all of them." },
+  bacardi: { name: "Bacardi and other rum", about: "Drinks made with rum: light, dark or coconut rum." },
+  vodka: { name: "Smirnoff, Tito's and other vodka", about: "Drinks made with vodka." },
+  gin: { name: "Tanqueray, Gordon's and other gin", about: "Drinks made with gin." },
+  tequila: { name: "Jose Cuervo, Patron and other tequila", about: "Drinks made with tequila." },
+  scotch: { name: "Johnnie Walker, Dewar's and other Scotch", about: "Drinks made with Scotch whisky." },
+  irish: { name: "Jameson and other Irish whiskey", about: "Drinks made with Irish whiskey." },
+  brandy: { name: "Hennessy, E and J and other brandy", about: "Drinks made with brandy or cognac." },
+  wine: { name: "Wine, champagne and prosecco", about: "Drinks made with red, white or sparkling wine." },
+  beer: { name: "Beer", about: "Drinks made with beer." },
+  other: { name: "Liqueurs, schnapps and other spirits", about: "Drinks made with liqueurs like amaretto or schnapps, or with other spirits like cachaca or pisco." }
+};
+var SPIRIT_IDS = ["jack", "evan", "bacardi", "vodka", "gin", "tequila", "scotch", "irish", "brandy", "wine", "beer", "other"];
+// Which liquor lists a drink belongs in, from its ingredients.
+function spiritsOf(r) {
+  const all = r.ingredients.join(" ").toLowerCase().replace(/’/g, "'");
+  // Irish whiskey and Scotch have lists of their own; ginger beer is not beer; Irish cream is a liqueur.
+  const american = all.replace(/irish whiske?y|scotch whiske?y|scotch/g, " ");
+  const has = re => re.test(all), out = [];
+  const whiskey = /\b(whiske?y|bourbon|rye)\b/.test(american);
+  if (whiskey || /jack daniel/.test(all)) out.push("jack");
+  if (whiskey || /evan williams/.test(all)) out.push("evan");
+  if (has(/\brum\b|bacardi|captain morgan|malibu/)) out.push("bacardi");
+  if (has(/\bvodka\b|smirnoff|tito's/)) out.push("vodka");
+  if (has(/\bgin\b|tanqueray|gordon's/)) out.push("gin");
+  if (has(/\btequila\b|cuervo|patr[oó]n/)) out.push("tequila");
+  if (has(/\bscotch\b|johnnie walker|dewar's/)) out.push("scotch");
+  if (has(/\birish whiske?y\b|jameson/)) out.push("irish");
+  if (has(/\b(brandy|cognac)\b|hennessy|\be ?(&|and) ?j\b/)) out.push("brandy");
+  if (/\b(wine|prosecco|champagne)\b/.test(all.replace(/aperitif wine/g, " "))) out.push("wine");
+  if (/\b(beer|lager|ale)\b/.test(all.replace(/ginger beer|ginger ale/g, " "))) out.push("beer");
+  if (!out.length) out.push("other");
+  return out;
 }
 function dessertKind(r) {
   const t = r.title.toLowerCase();
@@ -86,6 +127,8 @@ function kindOf(r, cat) {
   return typeOf(r);
 }
 function kindsFor(cat) { return CAT_KINDS[cat] || TYPES; }
+// The name of a kind in a section, like Beef, Headaches or Mixed drinks with alcohol.
+function kindName(cat, type) { return type ? kindsFor(cat)[type] || TYPES[type] || type : "All kinds"; }
 var USER_CATS = ["family", "mine"];
 
 // ---- Kinds of meals -----------------------------------------------------------------------
@@ -174,7 +217,7 @@ var OLD_WORDS = [
 function familyList(s) { return (s && s.family) || []; }
 function allRecipes(s) { return RECIPES.concat(familyList(s)); }
 function findRecipe(s, id) { return allRecipes(s).find(r => r.id === id) || null; }
-function recipesIn(s, cat, level, type) {
+function recipesIn(s, cat, level, type, spirit) {
   let list;
   if (USER_CATS.indexOf(cat) >= 0) list = familyList(s).filter(r => r.cat === cat);
   else if (cat === "drinks") list = RECIPES.filter(r => r.cat === "drinks" || (["old", "classic", "new"].indexOf(r.cat) >= 0 && typeOf(r) === "drinks")).concat(familyList(s).filter(r => typeOf(r) === "drinks"));
@@ -185,9 +228,11 @@ function recipesIn(s, cat, level, type) {
   else if (cat === "desserts") list = RECIPES.filter(r => BUILT_IN.indexOf(r.cat) >= 0 && typeOf(r) === "desserts").concat(familyList(s).filter(r => typeOf(r) === "desserts"));
   else if (cat === "breads") list = RECIPES.filter(r => r.cat === "breads" || (BUILT_IN.indexOf(r.cat) >= 0 && typeOf(r) === "breads")).concat(familyList(s).filter(r => typeOf(r) === "breads"));
   else list = RECIPES.filter(r => r.cat === cat);
-  return list.filter(r => (!level || r.level === level) && (!type || kindOf(r, cat) === type)).slice().sort((a, b) => a.title.localeCompare(b.title));
+  return list.filter(r => (!level || r.level === level) && (!type || kindOf(r, cat) === type) && (!spirit || spiritsOf(r).indexOf(spirit) >= 0)).slice().sort((a, b) => a.title.localeCompare(b.title));
 }
-function countIn(s, cat, level, type) { return recipesIn(s, cat, level, type).length; }
+function countIn(s, cat, level, type, spirit) { return recipesIn(s, cat, level, type, spirit).length; }
+// The liquor lists of the mixed drinks, with how many drinks each has.
+function spiritsIn(s) { return SPIRIT_IDS.map(id => ({ id: id, name: SPIRITS[id].name, count: countIn(s, "drinks", null, "mixed", id) })).filter(x => x.count > 0); }
 // The kinds of meals in a section, with how many recipes each has.
 function typesIn(s, cat) { const k = kindsFor(cat); return Object.keys(k).map(t => ({ id: t, name: k[t], count: countIn(s, cat, null, t) })).filter(x => x.count > 0); }
 function words(text) { return String(text).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean); }
@@ -521,7 +566,7 @@ function progressLines(s) {
 }
 
 var HELP_TEXT = "Always Delicious With Sona, version " + VERSION + ". Copyright (C) 2026 Carol and Josh (jhdrummer3). Free software under the GNU Affero General Public License, version 3 or later. The built-in recipes are in the public domain.\n\n" +
-  "Sections: Old recipes from 1824, classic recipes from 1910, new healthy recipes, your family recipes, my recipes for your own, home remedies, drinks and beverages, meals for one, lighter recipes for weight loss, diabetes-friendly recipes, desserts, and breads and pastries. Lighter recipes have no more than 350 calories and 15 grams of fat per serving, and diabetes-friendly recipes no more than 30 grams of carbohydrate per serving, or 20 for desserts and drinks; both use the nutrition facts published with the recipes and are not medical advice, so ask your doctor or a registered dietitian what is right for you. Home remedies are sorted by problem, like stomach bugs, nausea, headaches and colds, and each one has safety notes and says when to get medical help; they are not a substitute for a doctor. Drinks are sorted into smoothies, teas, coffee and cocoa, lemonades, mocktails, mixed drinks with alcohol for adults 21 and over, and infused waters. In each section, choose a kind of meal, like chicken, fish, beef, pork or vegetables, then all recipes or only easy, medium or hard ones.\n\n" +
+  "Sections: Old recipes from 1824, classic recipes from 1910, new healthy recipes, your family recipes, my recipes for your own, home remedies, drinks and beverages, meals for one, lighter recipes for weight loss, diabetes-friendly recipes, desserts, and breads and pastries. Lighter recipes have no more than 350 calories and 15 grams of fat per serving, and diabetes-friendly recipes no more than 30 grams of carbohydrate per serving, or 20 for desserts and drinks; both use the nutrition facts published with the recipes and are not medical advice, so ask your doctor or a registered dietitian what is right for you. Home remedies are sorted by problem, like stomach bugs, nausea, headaches and colds, and each one has safety notes and says when to get medical help; they are not a substitute for a doctor. Drinks are sorted into smoothies, teas, coffee and cocoa, lemonades, mocktails, mixed drinks with alcohol for adults 21 and over, and infused waters. Mixed drinks are also sorted by the liquor you have: Jack Daniel's, Evan Williams, Bacardi, vodka, gin, tequila, Scotch, Irish whiskey, brandy, wine, beer, and liqueurs; a drink with more than one liquor is in each of their lists. In each section, choose a kind of meal, like chicken, fish, beef, pork or vegetables, then all recipes or only easy, medium or hard ones.\n\n" +
   "On a recipe you can hear the whole recipe, hear the ingredients, hear the nutrition facts, cook it step by step, save it as a favorite, mark it as cooked, or copy it to share. Family recipes can also be changed or deleted.\n\n" +
   "Make it for one person: on any recipe that says how many it serves, choose Make it for one person, or press O, to see and hear the ingredient amounts for one. Choose it again to go back to the full recipe.\n\n" +
   "Cook step by step reads one step at a time. Press Right arrow, N or Enter for the next step, Left arrow or P for the step before, and R or Space to hear the step again. When a step names a time, like bake twenty minutes, the timer button offers that time.\n\n" +

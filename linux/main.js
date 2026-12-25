@@ -18,7 +18,7 @@ const WWW = GLib.getenv("SONA_RECIPE_WWW") || GLib.build_filenamev([HERE, "..", 
 const SILENT = !!GLib.getenv("SONA_RECIPE_SILENT");   // tests: no speech, no sound
 function readText(path) { const [, bytes] = GLib.file_get_contents(path); return new TextDecoder().decode(bytes); }
 const NS = (0, eval)(["recipe_data.js", "extra_data.js", "recipes.js", "sounds.js"].map(f => readText(GLib.build_filenamev([WWW, f]))).join("\n;\n") +
-  "\n;({ VERSION, SOURCES, RECIPES, CATS, CAT_IDS, USER_CATS, LEVELS, LEVEL_IDS, TYPES, TYPE_IDS, OLD_WORDS, HELP_TEXT, findRecipe, recipesIn, countIn, typesIn, typeOf, guessType, search, sourceOf, timeText, facts, ingredientsText, stepsText, recipeSpeech, recipeCopy, stepSpeech, stepMinutes, nutritionLines, estimate, safetyLines, kindOf, CAT_KINDS, catKey, isLight, isDiabetic, carbsOf, caloriesOf, fatOf, forOne, forOneSpeech, servingsOf, newSave, fixSave, checkRecipe, saveFamily, deleteFamily, toggleFav, isFav, favoritesByType, markCooked, markViewed, progressLines, SK })");
+  "\n;({ SPIRITS, spiritsIn, kindName, VERSION, SOURCES, RECIPES, CATS, CAT_IDS, USER_CATS, LEVELS, LEVEL_IDS, TYPES, TYPE_IDS, OLD_WORDS, HELP_TEXT, findRecipe, recipesIn, countIn, typesIn, typeOf, guessType, search, sourceOf, timeText, facts, ingredientsText, stepsText, recipeSpeech, recipeCopy, stepSpeech, stepMinutes, nutritionLines, estimate, safetyLines, kindOf, CAT_KINDS, catKey, isLight, isDiabetic, carbsOf, caloriesOf, fatOf, forOne, forOneSpeech, servingsOf, newSave, fixSave, checkRecipe, saveFamily, deleteFamily, toggleFav, isFav, favoritesByType, markCooked, markViewed, progressLines, SK })");
 
 // ---- Settings and people ------------------------------------------------------------------------
 const CONFIG_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), "sona-recipe"]);
@@ -237,28 +237,38 @@ class Win {
     const items = [this.label(NS.CATS[cat].about)];
     const all = this.button("All kinds of meals (" + total + ")", () => this.listPage(cat, null, null));
     items.push(all);
-    const btns = list.map(t => this.button(t.name.replace(/_/g, "__") + " (" + t.count + ")", () => this.listPage(cat, t.id, null), "", t.name + ", " + t.count + " recipes"));
+    const btns = list.map(t => cat === "drinks" && t.id === "mixed" ? this.button(t.name.replace(/_/g, "__") + " (" + t.count + ")", () => this.spiritPage(), "Choose by liquor, like Jack Daniel's, Evan Williams or Bacardi", t.name + ", " + t.count + " recipes, by liquor")
+      : this.button(t.name.replace(/_/g, "__") + " (" + t.count + ")", () => this.listPage(cat, t.id, null), "", t.name + ", " + t.count + " recipes"));
     items.push(...btns);
     if (NS.USER_CATS.indexOf(cat) >= 0) items.push(this.button("_Add a recipe here", () => this.editPage(null, cat), "Key A"));
     items.push(this.button("_Back", () => this.homePage()));
     this.page("section", NS.CATS[cat].name, items, total ? (btns[0] || all) : items[items.length - 2]);
     this.say(NS.CATS[cat].name + ". " + (total ? total + " recipes in " + list.length + " kinds of meals. Choose a kind of meal, like " + list.slice(0, 4).map(t => t.name.toLowerCase()).join(", ") + "." : "No recipes here yet. Choose Add a recipe here."), true);
   }
-  // ---- a list of recipes, filtered by kind and difficulty
-  listPage(cat, type, level) {
-    this.listArgs = [cat, type, level];
-    const s = this.save(), list = NS.recipesIn(s, cat, level, type);
-    const where = (type ? NS.TYPES[type] : "All kinds") + ", " + NS.CATS[cat].name.toLowerCase();
+  // ---- mixed drinks: choose the liquor you have, then see the drinks you can make with it
+  spiritPage() {
+    this.cat = "drinks"; const s = this.save(), sp = NS.spiritsIn(s), total = NS.countIn(s, "drinks", null, "mixed");
+    const all = this.button("All mixed drinks (" + total + ")", () => this.listPage("drinks", "mixed", null), "", "All mixed drinks, " + total + " recipes");
+    const btns = sp.map(x => this.button(x.name.replace(/_/g, "__") + " (" + x.count + ")", () => this.listPage("drinks", "mixed", null, x.id), NS.SPIRITS[x.id].about, x.name + ", " + x.count + " recipes"));
+    this.page("spirits", NS.kindName("drinks", "mixed"), [this.label("For adults 21 and over. Choose the liquor you have, like Jack Daniel's, Evan Williams or Bacardi, to see the drinks you can make with it. A drink with more than one liquor is in each of their lists."), all, ...btns, this.button("_Back", () => this.sectionPage("drinks"))], btns[0] || all);
+    this.say("Mixed drinks with alcohol, for adults 21 and over. " + total + " drinks in " + sp.length + " lists by liquor. The first is " + (sp[0] ? sp[0].name : "All mixed drinks") + ".", true);
+  }
+  listBack() { const [cat, type] = this.listArgs; if (cat === "drinks" && type === "mixed") this.spiritPage(); else this.sectionPage(cat); }
+  // ---- a list of recipes, filtered by kind, liquor and difficulty
+  listPage(cat, type, level, spirit) {
+    this.listArgs = [cat, type, level, spirit];
+    const s = this.save(), list = NS.recipesIn(s, cat, level, type, spirit);
+    const where = spirit ? NS.SPIRITS[spirit].name + ", mixed drinks" : NS.kindName(cat, type) + ", " + NS.CATS[cat].name.toLowerCase();
     const filters = new Gtk.FlowBox({ selection_mode: Gtk.SelectionMode.NONE, max_children_per_line: 4, min_children_per_line: 2, homogeneous: true });
     const lv = [[null, "All"]].concat(NS.LEVEL_IDS.map(l => [l, NS.LEVELS[l]]));
     let firstFilter = null;
     for (const [l, n] of lv) {
-      const c = NS.countIn(s, cat, l, type), b = this.button((l === level ? "Showing " : "") + n + " (" + c + ")", () => this.listPage(cat, type, l), "", (l === level ? "Showing " : "Show ") + n.toLowerCase() + " recipes, " + c);
+      const c = NS.countIn(s, cat, l, type, spirit), b = this.button((l === level ? "Showing " : "") + n + " (" + c + ")", () => this.listPage(cat, type, l, spirit), "", (l === level ? "Showing " : "Show ") + n.toLowerCase() + " recipes, " + c);
       filters.add(b); firstFilter = firstFilter || b;
     }
     const recs = list.map(r => this.button(r.title.replace(/_/g, "__") + " - " + NS.LEVELS[r.level] + (NS.isFav(s, r.id) ? ", favorite" : "") + (s.cooked[r.id] ? ", cooked" : ""), () => this.recipePage(r.id), NS.timeText(r) || ""));
     this.page("list", where, [this.label((level ? NS.LEVELS[level] + " recipes. " : "") + list.length + " recipes. Choose All, Easy, Medium or Hard to filter."), filters, ...recs,
-      list.length ? null : this.label("No recipes match. Try another difficulty."), this.button("My favorite recipes (" + s.favorites.length + ")", () => this.favPage(), "Key V"), this.button("_Back", () => this.sectionPage(cat))], recs[0] || firstFilter);
+      list.length ? null : this.label("No recipes match. Try another difficulty."), this.button("My favorite recipes (" + s.favorites.length + ")", () => this.favPage(), "Key V"), this.button("_Back", () => this.listBack())], recs[0] || firstFilter);
     this.say(where + ". " + (level ? NS.LEVELS[level] + " only. " : "") + list.length + " recipes." + (list.length ? " The first is " + list[0].title + "." : ""), true);
   }
   // ---- one recipe
@@ -472,7 +482,8 @@ class Win {
       else if (id === "password2") this.accountPage();
       else if (id === "cook" || id === "delete") this.recipePage(this.rec.id, "", true);
       else if (id === "recipe") this.back();
-      else if (id === "list") this.sectionPage(this.listArgs[0]);
+      else if (id === "list") this.listBack();
+      else if (id === "spirits") this.sectionPage("drinks");
       else if (id === "edit") { if (this.editing) this.recipePage(this.editing.id); else this.homePage(); }
       else if (id !== "signin" && id !== "home") this.homePage();
       return true;
@@ -513,6 +524,11 @@ function selfTest(w) {
   for (const c of NS.CAT_IDS) { w.sectionPage(c); }
   const t = NS.typesIn(w.save(), "new")[0]; w.listPage("new", t.id, null); w.listPage("new", t.id, "easy");
   for (const c of ["remedies", "drinks"]) { const k = NS.typesIn(w.save(), c)[0]; w.listPage(c, k.id, null); }
+  w.spiritPage(); if (w.pageId !== "spirits") throw new Error("liquor page");
+  w.listPage("drinks", "mixed", null, "jack"); w.listPage("drinks", "mixed", "easy", "bacardi");
+  const jd = NS.recipesIn(w.save(), "drinks", null, "mixed", "jack")[0]; w.listPage("drinks", "mixed", null, "jack"); w.recipePage(jd.id); w.back();
+  if (w.pageId !== "list" || w.listArgs[3] !== "jack") throw new Error("back from a drink goes to its liquor list");
+  w.listBack(); if (w.pageId !== "spirits") throw new Error("back from a liquor list goes to the liquors");
   const big = NS.RECIPES.find(x => NS.servingsOf(x) > 2 && x.ingredients.length); w.recipePage(big.id); w.toggleOne(); if (!w.oneMode) throw new Error("one person mode"); w.cookPage(0); w.recipePage(big.id, "", true); w.toggleOne();
   w.sectionPage("one"); w.listPage("one", null, "easy");
   const rm = NS.recipesIn(w.save(), "remedies", null, "headache")[0]; w.recipePage(rm.id); w.cookPage(0);

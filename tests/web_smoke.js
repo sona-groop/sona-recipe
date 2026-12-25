@@ -52,9 +52,18 @@ app.whenReady().then(async () => {
       key("Escape"); key("Escape"); key("Escape");
       key("7"); ok(document.title.startsWith("Drinks and beverages"), "drinks section");
       for (const t of ["Smoothies", "Teas", "Coffee", "Lemonades", "Punches", "Mixed drinks with alcohol", "Infused waters"]) ok(btns().some(b => b.textContent.startsWith(t)), "drinks: " + t);
-      go("Mixed drinks with alcohol"); btns().find(b => b.textContent.startsWith("Margarita")).click();
+      go("Mixed drinks with alcohol"); ok(document.title.startsWith("Mixed drinks with alcohol"), "liquor page: " + document.title);
+      for (const t of ["All mixed drinks", "Jack Daniel's", "Evan Williams", "Bacardi", "Smirnoff", "Tanqueray", "Jose Cuervo", "Beer"]) ok(btns().some(b => b.textContent.startsWith(t)), "liquor list: " + t);
+      go("Jack Daniel's"); ok(document.title.startsWith("Jack Daniel's and other Tennessee whiskey"), "Jack Daniel's list: " + document.title);
+      ok(btns().some(b => b.textContent.startsWith("Whiskey Sour")) && !btns().some(b => b.textContent.startsWith("Mojito")), "Jack Daniel's has whiskey drinks only");
+      go("Easy ("); ok(document.title.startsWith("Jack Daniel's") && document.querySelector("[aria-pressed=true]").textContent.startsWith("Easy"), "difficulty keeps the liquor");
+      key("Escape"); ok(document.title.startsWith("Mixed drinks with alcohol"), "Escape goes back to the liquors");
+      go("Bacardi"); go("Mojito"); ok(document.title.startsWith("Mojito"), "a rum drink opens");
+      key("Escape"); ok(document.title.startsWith("Bacardi and other rum"), "back from a drink goes to its liquor list");
+      key("Escape"); key("Escape"); ok(document.title.startsWith("Drinks and beverages"), "back to drinks");
+      go("Mixed drinks with alcohol"); go("Jose Cuervo"); btns().find(b => b.textContent.startsWith("Margarita")).click();
       ok(document.body.textContent.includes("21 and over") && document.querySelector(".safety"), "alcohol drink is marked 21 and over");
-      key("f"); key("Escape"); key("Escape"); key("Escape");
+      key("f"); key("Escape"); key("Escape"); key("Escape"); key("Escape");
       // Meals for one, and making any recipe for one person
       key("8"); ok(document.title.startsWith("Meals for one"), "meals for one section");
       for (const k of ["Chicken and turkey", "Fish and seafood", "Beef", "Pork"]) ok(btns().some(b => b.textContent.startsWith(k)), "meals for one: " + k);

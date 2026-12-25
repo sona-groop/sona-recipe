@@ -157,18 +157,27 @@ let curCat = "old", listArgs = null, fromFn = null, rec = null, step = 0, favB =
 function sectionPage(cat) {
   curCat = cat; const s = save(), types = typesIn(s, cat), total = countIn(s, cat);
   const all = btn("All kinds of meals (" + total + ")", () => listPage(cat, null, null));
-  const tb = types.map(t => btn(t.name + " (" + t.count + ")", () => listPage(cat, t.id, null)));
+  const tb = types.map(t => cat === "drinks" && t.id === "mixed" ? btn(t.name + " (" + t.count + ")", spiritPage, "Choose by liquor, like Jack Daniel's, Evan Williams or Bacardi") : btn(t.name + " (" + t.count + ")", () => listPage(cat, t.id, null)));
   const add = USER_CATS.indexOf(cat) >= 0 ? btn("Add a recipe here", () => editPage(null, cat), "Key A") : null;
   page("section", CATS[cat].name, [p_(CATS[cat].about), all, ...tb, add, btn("Back", () => homePage())], total ? (tb[0] || all) : add, () => homePage());
   say(CATS[cat].name + ". " + (total ? total + " recipes in " + types.length + " kinds of meals." : "No recipes here yet. Choose Add a recipe here."), true);
 }
-function listPage(cat, type, level) {
-  listArgs = [cat, type, level]; fromFn = null;
-  const s = save(), list = recipesIn(s, cat, level, type), where = (type ? TYPES[type] : "All kinds") + ", " + CATS[cat].name.toLowerCase();
+// Mixed drinks: choose the liquor you have, then see the drinks you can make with it.
+function spiritPage() {
+  curCat = "drinks"; const s = save(), sp = spiritsIn(s), total = countIn(s, "drinks", null, "mixed");
+  const all = btn("All mixed drinks (" + total + ")", () => listPage("drinks", "mixed", null));
+  const sb = sp.map(x => btn(x.name + " (" + x.count + ")", () => listPage("drinks", "mixed", null, x.id), SPIRITS[x.id].about));
+  page("spirits", kindName("drinks", "mixed"), [p_("For adults 21 and over. Choose the liquor you have, like Jack Daniel's, Evan Williams or Bacardi, to see the drinks you can make with it. A drink with more than one liquor is in each of their lists."), all, ...sb, btn("Back", () => sectionPage("drinks"))], sb[0] || all, () => sectionPage("drinks"));
+  say("Mixed drinks with alcohol, for adults 21 and over. " + total + " drinks in " + sp.length + " lists by liquor. The first is " + (sp[0] ? sp[0].name : "All mixed drinks") + ".", true);
+}
+function listPage(cat, type, level, spirit) {
+  listArgs = [cat, type, level, spirit]; fromFn = null;
+  const s = save(), list = recipesIn(s, cat, level, type, spirit), where = spirit ? SPIRITS[spirit].name + ", mixed drinks" : kindName(cat, type) + ", " + CATS[cat].name.toLowerCase();
+  const back = cat === "drinks" && type === "mixed" ? spiritPage : () => sectionPage(cat);
   const filters = el("div", { cls: "row", role: "group", "aria-label": "Difficulty" }, [[null, "All"]].concat(LEVEL_IDS.map(l => [l, LEVELS[l]])).map(([l, n]) => {
-    const b = btn(n + " (" + countIn(s, cat, l, type) + ")", () => listPage(cat, type, l)); b.setAttribute("aria-pressed", l === level ? "true" : "false"); return b; }));
+    const b = btn(n + " (" + countIn(s, cat, l, type, spirit) + ")", () => listPage(cat, type, l, spirit)); b.setAttribute("aria-pressed", l === level ? "true" : "false"); return b; }));
   const items = list.map(r => btn(r.title + " - " + LEVELS[r.level] + (isFav(s, r.id) ? ", favorite" : "") + (s.cooked[r.id] ? ", cooked" : ""), () => recipePage(r.id), timeText(r)));
-  page("list", where, [p_((level ? LEVELS[level] + " recipes. " : "") + list.length + " recipes."), filters, ...items, list.length ? null : p_("No recipes match. Try another difficulty."), btn("My favorite recipes (" + s.favorites.length + ")", favPage, "Key V"), btn("Back", () => sectionPage(cat))], items[0] || filters.firstChild, () => sectionPage(cat));
+  page("list", where, [p_((level ? LEVELS[level] + " recipes. " : "") + list.length + " recipes."), filters, ...items, list.length ? null : p_("No recipes match. Try another difficulty."), btn("My favorite recipes (" + s.favorites.length + ")", favPage, "Key V"), btn("Back", back)], items[0] || filters.firstChild, back);
   say(where + ". " + (level ? LEVELS[level] + " only. " : "") + list.length + " recipes." + (list.length ? " The first is " + list[0].title + "." : ""), true);
 }
 

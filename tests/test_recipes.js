@@ -5,7 +5,7 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const ctx = {}; vm.createContext(ctx);
 for (const f of ["recipe_data.js", "extra_data.js", "recipes.js", "sounds.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "www", f), "utf8"), ctx, { filename: f });
-const W = vm.runInContext("({ HELP_TEXT, catKey, isLight, isDiabetic, carbsOf, caloriesOf, fatOf, forOne, forOneSpeech, scaleLine, servingsOf, SOURCES, SOURCES_EXTRA, CAT_KINDS, kindOf, safetyLines, RECIPES, CATS, CAT_IDS, USER_CATS, LEVELS, LEVEL_IDS, TYPES, TYPE_IDS, OLD_WORDS, findRecipe, recipesIn, sourceOf, countIn, typesIn, typeOf, guessType, search, facts, ingredientsText, recipeSpeech, recipeCopy, stepSpeech, stepMinutes, nutritionLines, estimate, lineNutrition, newSave, fixSave, checkRecipe, saveFamily, deleteFamily, toggleFav, isFav, favoritesByType, markCooked, markViewed, progressLines, SK })", ctx);
+const W = vm.runInContext("({ SPIRITS, SPIRIT_IDS, spiritsOf, spiritsIn, kindName, HELP_TEXT, catKey, isLight, isDiabetic, carbsOf, caloriesOf, fatOf, forOne, forOneSpeech, scaleLine, servingsOf, SOURCES, SOURCES_EXTRA, CAT_KINDS, kindOf, safetyLines, RECIPES, CATS, CAT_IDS, USER_CATS, LEVELS, LEVEL_IDS, TYPES, TYPE_IDS, OLD_WORDS, findRecipe, recipesIn, sourceOf, countIn, typesIn, typeOf, guessType, search, facts, ingredientsText, recipeSpeech, recipeCopy, stepSpeech, stepMinutes, nutritionLines, estimate, lineNutrition, newSave, fixSave, checkRecipe, saveFamily, deleteFamily, toggleFav, isFav, favoritesByType, markCooked, markViewed, progressLines, SK })", ctx);
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log("FAIL: " + m); } }
 const s0 = W.newSave();
@@ -122,6 +122,25 @@ ok(back.family.length === 2 && back.favorites[0] === f1.id && back.cooked[f1.id]
 ok(W.deleteFamily(s, f1.id) && !W.isFav(s, f1.id) && !s.cooked[f1.id], "delete removes favorites and cooked");
 const bad = W.fixSave({ family: [{ title: "" }, { title: "A", id: "f1", steps: ["x"] }, { title: "B", id: "f1", steps: ["y"] }], favorites: ["nope"], cooked: { nope: 3 } });
 ok(bad.family.length === 2 && bad.family[0].id !== bad.family[1].id && !bad.favorites.length && !Object.keys(bad.cooked).length, "broken save is repaired");
+// Mixed drinks by liquor: a list for each kind of liquor, named for a brand people know.
+const mixedL = W.recipesIn(s0, "drinks", null, "mixed"), byTitle = t => mixedL.find(r => r.title === t);
+ok(W.SPIRIT_IDS.length >= 10 && W.SPIRIT_IDS.every(id => W.SPIRITS[id] && W.SPIRITS[id].name && W.SPIRITS[id].about), "liquors have names and notes");
+for (const [id, brand] of [["jack", "Jack Daniel's"], ["evan", "Evan Williams"], ["bacardi", "Bacardi"]]) ok(W.SPIRITS[id].name.startsWith(brand), id + " is named for " + brand);
+ok(mixedL.every(r => W.spiritsOf(r).length >= 1), "every mixed drink has a liquor");
+const inS = (t, id) => W.spiritsOf(byTitle(t)).includes(id);
+ok(inS("Whiskey Sour", "jack") && inS("Whiskey Sour", "evan") && inS("Old Fashioned", "jack") && inS("Manhattan", "evan"), "whiskey and bourbon drinks for Jack Daniel's and Evan Williams");
+ok(inS("Mojito", "bacardi") && inS("Pina Colada", "bacardi") && !inS("Mojito", "vodka"), "rum drinks for Bacardi");
+ok(inS("Gin and Tonic", "gin") && !inS("Moscow Mule", "gin") && !inS("Moscow Mule", "beer"), "ginger beer is not gin or beer");
+ok(inS("Irish Coffee", "irish") && !inS("Irish Coffee", "jack") && !inS("Mudslide", "irish"), "Irish whiskey, not Irish cream");
+ok(inS("Godfather", "scotch") && !inS("Godfather", "jack"), "Scotch is its own list");
+ok(inS("Long Island Iced Tea", "vodka") && inS("Long Island Iced Tea", "gin") && inS("Long Island Iced Tea", "tequila") && inS("Long Island Iced Tea", "bacardi"), "a drink with four liquors is in all four lists");
+ok(inS("Mimosa", "wine") && !inS("Vesper", "wine") && inS("Michelada", "beer") && inS("Sidecar", "brandy"), "wine, beer and brandy");
+ok(inS("Amaretto Sour", "other") && !inS("Margarita", "other"), "liqueurs and other spirits");
+const sp = W.spiritsIn(s0); ok(sp.length >= 10 && sp.every(x => x.count === W.recipesIn(s0, "drinks", null, "mixed", x.id).length && x.count > 0), "liquor lists and counts");
+ok(W.recipesIn(s0, "drinks", null, "mixed", "bacardi").every(r => r.alcohol && W.spiritsOf(r).includes("bacardi")) && W.countIn(s0, "drinks", "easy", "mixed", "gin") <= W.countIn(s0, "drinks", null, "mixed", "gin"), "liquor and difficulty filters");
+const mine2 = W.saveFamily(s0, { title: "My Lynchburg", cat: "mine", type: "drinks", level: "easy", ingredients: "1 ounce Jack Daniel's\n4 ounces lemonade", steps: "Stir." }, null);
+ok(W.spiritsOf(mine2).includes("jack") && W.recipesIn(s0, "drinks", null, "mixed", "jack").some(r => r.id === mine2.id), "your own drink with a brand name goes in its list"); W.deleteFamily(s0, mine2.id);
+ok(W.kindName("drinks", "mixed").startsWith("Mixed drinks") && W.kindName("remedies", "headache") === "Headaches" && W.kindName("new", "beef") === "Beef" && W.kindName("new", null) === "All kinds", "kind names for every section");
 // Sounds: 24-bit, 48 kHz, stereo
 for (const name of W.SK.SOUND_NAMES) { const v = new DataView(W.SK.wavBytes(W.SK.makeSound(name)).buffer); ok(v.getUint16(22, true) === 2 && v.getUint32(24, true) === 48000 && v.getUint16(34, true) === 24, name + " sound format"); }
 console.log(fails ? fails + " of " + checks + " checks failed" : "All " + checks + " checks passed");
